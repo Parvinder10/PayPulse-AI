@@ -1,37 +1,45 @@
-# PayPulse AI - Real-time Payment Outage Prediction & Auto-Recovery
+# PayPulse AI — Real-Time Payment Outage Prediction & Auto-Recovery
 
-PayPulse AI is a powerful fintech platform designed to monitor payment gateway health and automatically reroute transactions during bank or gateway failures.
+[![Node.js](https://img.shields.io/badge/Node.js-Express-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-Vite-61dafb.svg?logo=react)](https://react.dev/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248.svg?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![JWT](https://img.shields.io/badge/Auth-JWT-black.svg)](https://jwt.io/)
 
-## 🚀 Quick Start (One-Click Launch)
+> **Author:** Parvinder Kaur (`Parvinder10`) · **Repository:** [Parvinder10/PayPulse-AI](https://github.com/Parvinder10/PayPulse-AI)
 
-If you are on Windows, you can launch both the backend and frontend simultaneously using the provided PowerShell script:
-
-1.  Open PowerShell in the root directory (`d:\pay pulse`).
-2.  Run the launch script:
-    ```powershell
-    ./launch_paypulse.ps1
-    ```
-
-## 🛠 Manual Setup
-
-### 1. Backend
-1.  Navigate to `backend/`.
-2.  Install dependencies: `npm install`
-3.  Configure `.env` (Set `MONGO_URI` and `JWT_SECRET`).
-4.  Seed the database: `npm run seed`
-5.  Start server: `npm run dev`
-
-### 2. Frontend
-1.  Navigate to `frontend/`.
-2.  Install dependencies: `npm install`
-3.  Start dev server: `npm run dev`
-4.  Open `http://localhost:5173` in your browser.
-
-## 🧠 Key Features
-- **AI Outage Prediction**: Forecasts bank/gateway failures before they happen.
-- **Auto-Recovery Engine**: Real-time rerouting of failed transactions.
-- **Glassmorphism Dashboard**: Premium UI for transaction analytics and health monitoring.
-- **Audit Logs**: Full transparency on all automated recovery actions.
+**PayPulse AI** is a full-stack fintech reliability and transaction-routing platform designed to monitor payment gateway latency/error bursts, predict bank/PSP degradations, and dynamically reroute transactions with verifiable audit logs.
 
 ---
-Built with Node.js, Express, MongoDB, and React.
+
+## Architecture & Tech Stack
+
+- **Backend (`backend/`):** Node.js, Express.js, Mongoose / MongoDB (with `mongodb-memory-server` fallback for zero-dependency local runs), JWT Authentication
+- **Frontend (`frontend/`):** React, Vite, Tailwind CSS, Recharts, Framer Motion, Axios
+- **Core Capabilities:**
+  - **Outage Prediction:** Continuously tracks gateway latency and failure ratios to flag degrading bank/PSP channels early.
+  - **Auto-Recovery Routing:** Dynamically shifts transaction traffic away from unhealthy gateways toward backup processors.
+  - **Analytics Dashboard & Audit Trail:** Visualizes throughput, success rates, and automatic failover events in real time.
+
+---
+
+## Local Setup
+
+### 1. Backend
+```bash
+git clone https://github.com/Parvinder10/PayPulse-AI.git
+cd PayPulse-AI/backend
+cp .env.example .env
+npm install
+npm run seed
+npm run dev
+```
+
+### 2. Frontend
+```bash
+cd ../frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173` in your browser.
+
+> **Windows Quick Launch:** From the repository root, run `./launch_paypulse.ps1` after configuring `backend/.env`.
