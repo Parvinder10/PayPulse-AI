@@ -1,5 +1,8 @@
 # PayPulse AI — Autonomous Payment Intelligence Platform
 
+**Live Demo (Vercel):** https://frontend-six-chi-lbmk3wkyeu.vercel.app  
+*(Static preview runs on pre-computed ML service outputs in `frontend/public/paypulse-snapshot.json` and browser sandbox simulation when no hosted backend URL is attached; run the local 3-service stack below for live Express + FastAPI inference.)*
+
 PayPulse AI is a full-stack payment reliability, predictive failure detection, anomaly monitoring, latency forecasting, and safety-bounded gateway routing platform.
 
 > **Simulation Notice:** Because live PSP production credentials and transaction feeds are unavailable locally, gateway telemetry (`3,600` chronological events) and transaction execution run in **sandbox/simulation mode**. All ML predictions, SHAP attributions, IsolationForest anomaly scores, Ridge latency forecasts, and LinUCB routing decisions are computed from real trained models rather than hardcoded mocks.
