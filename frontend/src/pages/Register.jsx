@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Mail, Lock, User, UserPlus } from 'lucide-react';
 import { authAPI } from '../services/api';
 
@@ -9,7 +9,6 @@ const Register = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -20,84 +19,81 @@ const Register = () => {
       localStorage.setItem('token', res.data.token);
       window.location.href = '/dashboard';
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
+      setError(err.response?.data?.message || err.message || 'Registration failed');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-md mx-auto py-20 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div className="glass-card flex flex-col gap-8 p-10">
+    <div className="max-w-md mx-auto py-16">
+      <div className="pp-panel p-8 space-y-6">
         <div className="text-center">
-          <h2 className="text-3xl font-bold heading-gradient">Create Account</h2>
-          <p className="text-gray-400 mt-2">Join PayPulse AI today</p>
+          <h2 className="text-2xl font-bold text-slate-900">Create Operator Account</h2>
+          <p className="text-xs text-slate-500 mt-1">PayPulse AI Payment Intelligence</p>
         </div>
 
         {error && (
-          <div className="bg-danger/10 text-danger border border-danger/20 p-3 rounded-lg text-sm text-center">
+          <div className="p-3 rounded bg-red-50 border border-red-200 text-xs text-red-700 text-center">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <label className="text-sm text-gray-400">Full Name</label>
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-medium text-slate-600 mb-1">Full Name</label>
             <div className="relative">
-              <User size={18} className="absolute left-3 top-3.5 text-gray-500" />
-              <input 
-                type="text" 
-                required 
+              <User size={15} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full glass bg-white/5 border-none p-3 pl-10 outline-none focus:bg-white/10 transition-all" 
-                placeholder="John Doe"
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+                placeholder="Parvinder Kaur"
               />
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-sm text-gray-400">Email Address</label>
+          <div>
+            <label className="block font-medium text-slate-600 mb-1">Email Address</label>
             <div className="relative">
-              <Mail size={18} className="absolute left-3 top-3.5 text-gray-500" />
-              <input 
-                type="email" 
-                required 
+              <Mail size={15} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full glass bg-white/5 border-none p-3 pl-10 outline-none focus:bg-white/10 transition-all" 
-                placeholder="name@company.com"
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+                placeholder="operator@company.com"
               />
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-sm text-gray-400">Password</label>
+          <div>
+            <label className="block font-medium text-slate-600 mb-1">Password</label>
             <div className="relative">
-              <Lock size={18} className="absolute left-3 top-3.5 text-gray-500" />
-              <input 
-                type="password" 
-                required 
+              <Lock size={15} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="password"
+                required
+                minLength={4}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full glass bg-white/5 border-none p-3 pl-10 outline-none focus:bg-white/10 transition-all" 
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
                 placeholder="••••••••"
               />
             </div>
           </div>
 
-          <button 
-            type="submit" 
-            disabled={loading}
-            className="btn-primary py-3 flex items-center justify-center gap-2"
-          >
-            {loading ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <UserPlus size={20} />}
-            {loading ? 'Creating account...' : 'Register'}
+          <button type="submit" disabled={loading} className="pp-btn-primary w-full justify-center py-2.5">
+            <UserPlus size={14} />
+            {loading ? 'Creating account…' : 'Register'}
           </button>
         </form>
 
-        <p className="text-center text-sm text-gray-400">
-          Already have an account? <Link to="/login" className="text-primary hover:underline font-semibold">Sign in</Link>
+        <p className="text-center text-xs text-slate-500">
+          Already have an account? <Link to="/login" className="text-blue-600 hover:underline font-semibold">Sign in</Link>
         </p>
       </div>
     </div>
