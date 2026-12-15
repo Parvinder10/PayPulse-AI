@@ -171,15 +171,21 @@ export const transactionAPI = {
         }
         const gws = await getGatewaysState();
         const healthy = gws.filter((g) => g.status === 'HEALTHY');
-        const chosen = healthy[0] || gws[0] || { gatewayId: 'razorpay', name: 'Razorpay Primary', avgLatencyMs: 145 };
-        const status = data.simulateUncertain ? 'UNCERTAIN_PENDING_RECONCILIATION' : 'SUCCESS';
+        const chosen = healthy[0] || gws[0] || { gatewayId: 'razorpay', name: 'Razorpay Primary', avgLatencyMs: 145, fee_bps: 195, rolling_failure_rate: 0.025 };
+        const status = data.simulateUncertain ? 'PENDING' : 'SUCCESS';
+        const amt = Number(data.amount || 1000);
+        const feeBps = Number(chosen.fee_bps || 195);
         const tx = {
           _id: `tx-${Date.now()}`,
-          amount: Number(data.amount || 1000),
+          amount: amt,
           method: data.method || 'UPI',
           gatewayId: chosen.gatewayId || chosen.gateway_id,
           gatewayName: chosen.name,
+          gateway: { gatewayId: chosen.gatewayId || chosen.gateway_id, name: chosen.name },
           status,
+          routingPolicy: 'contextual_bandit_with_safety',
+          predictedRisk: Number(chosen.rolling_failure_rate ?? 0.025),
+          estimatedCost: ((amt * feeBps) / 10000).toFixed(2),
           idempotencyKey: data.idempotencyKey || `idem-${Date.now()}`,
           latencyMs: Math.round(chosen.avgLatencyMs || 150),
           createdAt: new Date().toISOString(),
