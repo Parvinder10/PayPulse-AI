@@ -1,33 +1,55 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  @apply bg-background text-gray-100 font-sans antialiased;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.15) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.15) 0px, transparent 50%);
-  min-height: 100vh;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: #F8FAFC;
+  color: #0F172A;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono, code, pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 @layer components {
-  .glass {
-    @apply bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl;
-  }
-  
-  .glass-card {
-    @apply glass p-6 shadow-2xl transition-all duration-300 hover:border-white/20 hover:bg-white/10;
+  .pp-panel {
+    @apply bg-white border border-slate-200 rounded-lg shadow-sm;
   }
 
-  .btn-primary {
-    @apply px-6 py-3 bg-primary hover:bg-primary/80 text-white rounded-xl font-medium transition-all shadow-lg shadow-primary/20 active:scale-95;
+  .pp-panel-header {
+    @apply px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/70 rounded-t-lg;
   }
 
-  .heading-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary via-secondary to-accent font-bold;
+  .pp-btn-primary {
+    @apply inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md transition-colors;
+  }
+
+  .pp-btn-secondary {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-md transition-colors;
+  }
+
+  .pp-badge-ok {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200;
+  }
+
+  .pp-badge-warn {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200;
+  }
+
+  .pp-badge-err {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200;
+  }
+
+  .pp-badge-info {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200;
   }
 }

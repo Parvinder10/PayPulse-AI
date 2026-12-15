@@ -1,0 +1,14 @@
+{
+  "model_used": "ridge_lag6_autoregressive",
+  "note": "Selected lag-window Ridge over LSTM because 900 steps per gateway favors low-variance tabular autoregression.",
+  "ridge_lag6": {
+    "mae_ms": 28.48,
+    "rmse_ms": 38.15,
+    "mape_pct": 12.14
+  },
+  "ewma_baseline": {
+    "mae_ms": 28.43,
+    "rmse_ms": 38.58,
+    "mape_pct": 12.17
+  }
+}

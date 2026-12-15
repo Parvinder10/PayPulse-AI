@@ -1,45 +1,35 @@
-# PayPulse AI — Real-Time Payment Outage Prediction & Auto-Recovery
+# PayPulse AI — Autonomous Payment Intelligence Platform
 
-[![Node.js](https://img.shields.io/badge/Node.js-Express-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-Vite-61dafb.svg?logo=react)](https://react.dev/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248.svg?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
-[![JWT](https://img.shields.io/badge/Auth-JWT-black.svg)](https://jwt.io/)
+PayPulse AI is a full-stack payment reliability, predictive failure detection, anomaly monitoring, latency forecasting, and safety-bounded gateway routing platform.
 
-> **Author:** Parvinder Kaur (`Parvinder10`) · **Repository:** [Parvinder10/PayPulse-AI](https://github.com/Parvinder10/PayPulse-AI)
+> **Simulation Notice:** Because live PSP production credentials and transaction feeds are unavailable locally, gateway telemetry (`3,600` chronological events) and transaction execution run in **sandbox/simulation mode**. All ML predictions, SHAP attributions, IsolationForest anomaly scores, Ridge latency forecasts, and LinUCB routing decisions are computed from real trained models rather than hardcoded mocks.
 
-**PayPulse AI** is a full-stack fintech reliability and transaction-routing platform designed to monitor payment gateway latency/error bursts, predict bank/PSP degradations, and dynamically reroute transactions with verifiable audit logs.
+## Architecture
+- **Frontend (`frontend/`):** React 19, Vite, Tailwind CSS, Recharts, Lucide Icons (Executive Overview, Gateways, Predictions + SHAP, Routing, Incidents Copilot, Model Observatory, Simulation Lab, Logs)
+- **API & Payment Core (`backend/`):** Node.js, Express, Mongoose / `mongodb-memory-server` auto-fallback, JWT Auth, Idempotency keys, Circuit Breakers, Payment-State Reconciliation, PAN/CVV redaction, Rate Limiting
+- **ML & AI Service (`ml_service/`):** Python FastAPI, Scikit-learn (`LogisticRegression`, calibrated `RandomForest`, calibrated `HistGradientBoosting`), `IsolationForest`, `Ridge` lag-6 latency forecaster, `LinUCB` contextual bandit + safety rules, `SHAP`, provider-independent Incident Copilot (`OpenAI` / `Anthropic` / `Ollama` / `DeterministicFallback`), and MLOps drift/version registry.
 
----
+## Quick Local Setup
+1. **Start Python ML Service (`8001`):**
+   ```powershell
+   cd D:\PayPulse-AI\ml_service
+   $env:PYTHONPATH = "D:\PayPulse-AI\ml_service"
+   uvicorn app.main:app --host 127.0.0.1 --port 8001
+   ```
+2. **Start Node.js Backend (`5000`):**
+   ```powershell
+   cd D:\PayPulse-AI\backend
+   npm install
+   npm start
+   ```
+3. **Start Frontend (`5173`):**
+   ```powershell
+   cd D:\PayPulse-AI\frontend
+   npm install
+   npm run dev
+   ```
 
-## Architecture & Tech Stack
-
-- **Backend (`backend/`):** Node.js, Express.js, Mongoose / MongoDB (with `mongodb-memory-server` fallback for zero-dependency local runs), JWT Authentication
-- **Frontend (`frontend/`):** React, Vite, Tailwind CSS, Recharts, Framer Motion, Axios
-- **Core Capabilities:**
-  - **Outage Prediction:** Continuously tracks gateway latency and failure ratios to flag degrading bank/PSP channels early.
-  - **Auto-Recovery Routing:** Dynamically shifts transaction traffic away from unhealthy gateways toward backup processors.
-  - **Analytics Dashboard & Audit Trail:** Visualizes throughput, success rates, and automatic failover events in real time.
-
----
-
-## Local Setup
-
-### 1. Backend
-```bash
-git clone https://github.com/Parvinder10/PayPulse-AI.git
-cd PayPulse-AI/backend
-cp .env.example .env
-npm install
-npm run seed
-npm run dev
-```
-
-### 2. Frontend
-```bash
-cd ../frontend
-npm install
-npm run dev
-```
-Open `http://localhost:5173` in your browser.
-
-> **Windows Quick Launch:** From the repository root, run `./launch_paypulse.ps1` after configuring `backend/.env`.
+## Documentation Index
+- [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) · [ML_ARCHITECTURE.md](ML_ARCHITECTURE.md) · [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+- [DATA_PIPELINE.md](DATA_PIPELINE.md) · [MODEL_EVALUATION.md](MODEL_EVALUATION.md) · [SECURITY.md](SECURITY.md)
+- [TESTING.md](TESTING.md) · [DEPLOYMENT.md](DEPLOYMENT.md)

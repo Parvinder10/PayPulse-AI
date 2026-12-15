@@ -1,0 +1,132 @@
+{
+  "generated_at_utc": "2026-12-15T16:49:57.085532+00:00",
+  "model_version": "paypulse-failure-v1.0.0",
+  "is_synthetic_dataset": true,
+  "split_protocol": "Chronological 60% train / 20% calibration-val / 20% holdout test (zero leakage)",
+  "dataset_rows": {
+    "train": 2160,
+    "val": 720,
+    "test": 720
+  },
+  "positive_rates": {
+    "train": 0.0731,
+    "val": 0.0486,
+    "test": 0.0986
+  },
+  "test_metrics": {
+    "heuristic_rule_baseline": {
+      "roc_auc": 0.8417,
+      "pr_auc": 0.6905,
+      "precision": 0.8333,
+      "recall": 0.493,
+      "f1": 0.6195,
+      "brier_score": 0.0543,
+      "confusion_matrix": {
+        "tn": 642,
+        "fp": 7,
+        "fn": 36,
+        "tp": 35
+      }
+    },
+    "logistic_regression": {
+      "roc_auc": 0.853,
+      "pr_auc": 0.7241,
+      "precision": 0.51,
+      "recall": 0.7183,
+      "f1": 0.5965,
+      "brier_score": 0.1133,
+      "confusion_matrix": {
+        "tn": 600,
+        "fp": 49,
+        "fn": 20,
+        "tp": 51
+      }
+    },
+    "calibrated_random_forest": {
+      "roc_auc": 0.8273,
+      "pr_auc": 0.7103,
+      "precision": 1.0,
+      "recall": 0.4225,
+      "f1": 0.5941,
+      "brier_score": 0.0501,
+      "confusion_matrix": {
+        "tn": 649,
+        "fp": 0,
+        "fn": 41,
+        "tp": 30
+      }
+    },
+    "calibrated_hist_gb": {
+      "roc_auc": 0.8208,
+      "pr_auc": 0.7118,
+      "precision": 0.9688,
+      "recall": 0.4366,
+      "f1": 0.6019,
+      "brier_score": 0.0493,
+      "confusion_matrix": {
+        "tn": 648,
+        "fp": 1,
+        "fn": 40,
+        "tp": 31
+      }
+    }
+  },
+  "feature_importances_rf": [
+    {
+      "feature": "http_5xx_rate",
+      "importance": 0.1953
+    },
+    {
+      "feature": "retry_frequency",
+      "importance": 0.1496
+    },
+    {
+      "feature": "historical_gateway_score",
+      "importance": 0.1006
+    },
+    {
+      "feature": "p99_latency_ms",
+      "importance": 0.0962
+    },
+    {
+      "feature": "rolling_success_rate",
+      "importance": 0.0871
+    },
+    {
+      "feature": "rolling_failure_rate",
+      "importance": 0.0825
+    },
+    {
+      "feature": "p95_latency_ms",
+      "importance": 0.0745
+    },
+    {
+      "feature": "avg_latency_ms",
+      "importance": 0.0714
+    },
+    {
+      "feature": "timeout_rate",
+      "importance": 0.0689
+    },
+    {
+      "feature": "volume_per_min",
+      "importance": 0.0188
+    },
+    {
+      "feature": "traffic_load_ratio",
+      "importance": 0.0182
+    },
+    {
+      "feature": "log_amount",
+      "importance": 0.017
+    },
+    {
+      "feature": "hour_of_day",
+      "importance": 0.0167
+    },
+    {
+      "feature": "gateway_idx",
+      "importance": 0.0032
+    }
+  ]
+}

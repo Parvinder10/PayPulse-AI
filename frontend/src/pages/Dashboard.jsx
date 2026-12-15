@@ -1,130 +1,225 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  BarChart, Bar, Cell
-} from 'recharts';
-import { TrendingUp, AlertTriangle, RefreshCcw, CheckCircle } from 'lucide-react';
-import { dashboardAPI, healthAPI } from '../services/api';
-
-const trendData = [
-  { time: '00:00', success: 98, latency: 120 },
-  { time: '04:00', success: 97, latency: 130 },
-  { time: '08:00', success: 92, latency: 450 },
-  { time: '12:00', success: 85, latency: 800 },
-  { time: '16:00', success: 99, latency: 110 },
-  { time: '20:00', success: 98, latency: 115 },
-  { time: '23:59', success: 98, latency: 120 },
-];
-
-const StatCard = ({ title, value, subtext, icon: Icon, color }) => (
-  <div className="glass-card flex flex-col gap-2">
-    <div className="flex items-center justify-between">
-      <span className="text-gray-400 font-medium">{title}</span>
-      <div className={`p-2 rounded-lg bg-${color}/10 text-${color}`}>
-        <Icon size={20} />
-      </div>
-    </div>
-    <div className="text-3xl font-bold">{value}</div>
-    <div className="text-sm text-gray-500">{subtext}</div>
-  </div>
-);
+import React, { useEffect, useState } from 'react';
+import { Activity, AlertTriangle, CheckCircle2, Clock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { dashboardAPI, healthAPI, mlAPI, transactionAPI } from '../services/api';
 
 const Dashboard = () => {
-  const [stats, setStats] = useState({
-    totalTransactions: 0,
-    successRate: 0,
-    activeAlerts: 0,
-    autoRecovered: 0
-  });
+  const [stats, setStats] = useState(null);
+  const [mlOverview, setMlOverview] = useState(null);
   const [gateways, setGateways] = useState([]);
+  const [lastTx, setLastTx] = useState(null);
+  const [amount, setAmount] = useState(1450);
+  const [method, setMethod] = useState('UPI');
+  const [idemKey, setIdemKey] = useState('idem-demo-1001');
+  const [simUncertain, setSimUncertain] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadAll = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [stRes, hRes, ovRes] = await Promise.allSettled([
+        dashboardAPI.getStats(),
+        healthAPI.getStatus(),
+        mlAPI.getAnalyticsOverview(),
+      ]);
+      if (stRes.status === 'fulfilled') setStats(stRes.value.data);
+      if (hRes.status === 'fulfilled') setGateways(hRes.value.data.gateways || []);
+      if (ovRes.status === 'fulfilled') setMlOverview(ovRes.value.data);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [statsRes, healthRes] = await Promise.all([
-          dashboardAPI.getStats(),
-          healthAPI.getStatus()
-        ]);
-        setStats(statsRes.data);
-        setGateways(healthRes.data.gateways);
-      } catch (err) {
-        console.error("Error fetching dashboard data", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+    loadAll();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
-      </div>
-    );
-  }
+  const handleProcessTx = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await transactionAPI.process({
+        amount: Number(amount),
+        method,
+        idempotencyKey: idemKey,
+        simulateUncertain: simUncertain,
+      });
+      setLastTx(res.data);
+      await loadAll();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReconcile = async () => {
+    if (!lastTx?._id) return;
+    setSubmitting(true);
+    try {
+      const res = await transactionAPI.reconcile(lastTx._id);
+      setLastTx(res.data.transaction);
+      await loadAll();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold heading-gradient">Platform Overview</h2>
-        <div className="flex gap-2">
-          <span className={`px-3 py-1 ${stats.activeAlerts === 0 ? 'bg-success/10 text-success border-success/20' : 'bg-warning/10 text-warning border-warning/20'} rounded-full text-sm font-medium border flex items-center gap-2`}>
-            <div className={`w-2 h-2 ${stats.activeAlerts === 0 ? 'bg-success' : 'bg-warning'} rounded-full animate-pulse`} />
-            {stats.activeAlerts === 0 ? 'All Systems Healthy' : `${stats.activeAlerts} Active Alerts`}
-          </span>
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Executive Overview</h1>
+          <p className="text-xs text-slate-500">Live payment reliability, gateway telemetry, and sandbox routing controls</p>
+        </div>
+        <button onClick={loadAll} className="pp-btn-secondary">
+          <RefreshCw size={13} />
+          Refresh
+        </button>
+      </div>
+
+      {error && <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>}
+
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+        <div className="pp-panel p-3.5">
+          <div className="text-[11px] font-medium text-slate-500 uppercase">Live Txns</div>
+          <div className="text-xl font-bold text-slate-900 mt-1">{loading ? '—' : stats?.totalTransactions ?? 0}</div>
+        </div>
+        <div className="pp-panel p-3.5">
+          <div className="text-[11px] font-medium text-slate-500 uppercase">Success Rate</div>
+          <div className="text-xl font-bold text-teal-700 mt-1">{loading ? '—' : `${stats?.successRate ?? 100}%`}</div>
+        </div>
+        <div className="pp-panel p-3.5">
+          <div className="text-[11px] font-medium text-slate-500 uppercase">Auto-Recovered</div>
+          <div className="text-xl font-bold text-blue-600 mt-1">{loading ? '—' : stats?.autoRecovered ?? 0}</div>
+        </div>
+        <div className="pp-panel p-3.5">
+          <div className="text-[11px] font-medium text-slate-500 uppercase">Avg / P95 Latency</div>
+          <div className="text-lg font-bold text-slate-900 mt-1">
+            {stats?.avgLatencyMs ? `${stats.avgLatencyMs} / ${stats.p95LatencyMs} ms` : `${mlOverview?.avg_latency_ms ?? '—'} ms`}
+          </div>
+        </div>
+        <div className="pp-panel p-3.5">
+          <div className="text-[11px] font-medium text-slate-500 uppercase">Healthy Gateways</div>
+          <div className="text-xl font-bold text-slate-900 mt-1">
+            {stats ? `${stats.healthyGateways}/${stats.totalGateways}` : '—'}
+          </div>
+        </div>
+        <div className="pp-panel p-3.5">
+          <div className="text-[11px] font-medium text-slate-500 uppercase">Active Alerts</div>
+          <div className="text-xl font-bold text-amber-700 mt-1">{stats?.activeAlerts ?? 0}</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard title="Success Rate" value={`${stats.successRate.toFixed(1)}%`} subtext="Real-time average" icon={CheckCircle} color="success" />
-        <StatCard title="Total Volume" value={stats.totalTransactions} subtext="Transactions processed" icon={TrendingUp} color="primary" />
-        <StatCard title="Auto-Recoveries" value={stats.autoRecovered} subtext="Failure interventions" icon={RefreshCcw} color="secondary" />
-        <StatCard title="Active Alerts" value={stats.activeAlerts} subtext="Potential issues" icon={AlertTriangle} color="warning" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="glass-card">
-          <h3 className="text-xl font-semibold mb-6">Success Rate & Latency Trend</h3>
-          <div className="h-80 w-full">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 pp-panel">
+          <div className="pp-panel-header">
+            <h2 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <Activity size={15} className="text-blue-600" />
+              Gateway Success &amp; Latency Profile
+            </h2>
+            <span className="pp-badge-info">Real DB State</span>
+          </div>
+          <div className="p-4 h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData}>
-                <defs>
-                  <linearGradient id="colorSuccess" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                <XAxis dataKey="time" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#16161a', border: '1px solid #ffffff10', borderRadius: '12px' }}
-                  itemStyle={{ color: '#fff' }}
-                />
-                <Area type="monotone" dataKey="success" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorSuccess)" />
-              </AreaChart>
+              <BarChart data={gateways}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
+                <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
+                <Tooltip />
+                <Bar dataKey="successRate" name="Success %" fill="#0D9488" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="avgLatencyMs" name="Latency (ms)" fill="#2563EB" radius={[4, 4, 0, 0]} />
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="glass-card">
-          <h3 className="text-xl font-semibold mb-6">Gateway Performance</h3>
-          <div className="h-80 w-full flex items-center justify-center">
-             <ResponsiveContainer width="100%" height="100%">
-               <BarChart data={gateways.map(g => ({ name: g.name, value: g.successRate }))}>
-                 <XAxis dataKey="name" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} />
-                 <YAxis hide />
-                 <Tooltip cursor={{fill: 'transparent'}} contentStyle={{ backgroundColor: '#16161a', border: '1px solid #ffffff10', borderRadius: '12px' }} />
-                 <Bar dataKey="value" radius={[10, 10, 0, 0]}>
-                    {gateways.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={index % 2 === 0 ? '#3b82f6' : '#8b5cf6'} />
-                    ))}
-                 </Bar>
-               </BarChart>
-             </ResponsiveContainer>
+        <div className="lg:col-span-5 pp-panel">
+          <div className="pp-panel-header">
+            <h2 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <ShieldCheck size={15} className="text-teal-600" />
+              Sandbox Transaction &amp; Idempotency Tester
+            </h2>
           </div>
+          <form onSubmit={handleProcessTx} className="p-4 space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium text-slate-600 mb-1">Amount (INR)</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-600 mb-1">Method</label>
+                <select
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">CARD</option>
+                  <option value="WALLET">WALLET</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-medium text-slate-600 mb-1">Idempotency Key</label>
+              <input
+                type="text"
+                value={idemKey}
+                onChange={(e) => setIdemKey(e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={simUncertain}
+                onChange={(e) => setSimUncertain(e.target.checked)}
+              />
+              Simulate uncertain PENDING state (requires reconciliation)
+            </label>
+
+            <button type="submit" disabled={submitting} className="pp-btn-primary w-full justify-center">
+              {submitting ? 'Routing & Executing…' : 'Execute Sandbox Transaction'}
+            </button>
+
+            {lastTx && (
+              <div className="mt-3 p-3 rounded border border-slate-200 bg-slate-50 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-semibold text-slate-800">{lastTx.gateway?.name || 'Gateway'}</span>
+                  <span className={lastTx.status === 'SUCCESS' ? 'pp-badge-ok' : lastTx.status === 'PENDING' ? 'pp-badge-warn' : 'pp-badge-err'}>
+                    {lastTx.status}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  Policy: <span className="font-mono">{lastTx.routingPolicy}</span> · Risk: {(Number(lastTx.predictedRisk || 0) * 100).toFixed(1)}% · Fee: INR {lastTx.estimatedCost}
+                </div>
+                {lastTx.idempotentReplay && (
+                  <div className="text-[11px] text-blue-700 font-semibold">Idempotent replay detected — duplicate charge blocked.</div>
+                )}
+                {lastTx.status === 'PENDING' && (
+                  <button type="button" onClick={handleReconcile} className="pp-btn-secondary mt-1">
+                    <Clock size={12} /> Reconcile Uncertain Payment
+                  </button>
+                )}
+              </div>
+            )}
+          </form>
         </div>
       </div>
     </div>

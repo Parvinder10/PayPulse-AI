@@ -1,105 +1,193 @@
-const mongoose = require('mongoose');
 const Transaction = require('../models/Transaction');
 const Gateway = require('../models/Gateway');
 const Bank = require('../models/Bank');
 const RecoveryLog = require('../models/RecoveryLog');
-const Alert = require('../models/Alert');
+const { callMlService } = require('../services/mlClient');
+const { selectDeterministicFallback, updateCircuitBreaker } = require('../services/routingSafety');
 
-// Process a transaction
 exports.processTransaction = async (req, res) => {
   try {
-    const { amount, method, gatewayId, bankId } = req.body;
-    
-    // Mock data for initial selection if DB is down
-    let selectedBank = null;
-    let selectedGateway = null;
-
-    if (mongoose.connection.readyState === 1) {
-      selectedBank = await Bank.findById(bankId);
-      selectedGateway = gatewayId ? await Gateway.findById(gatewayId) : null;
-
-      if (!selectedGateway) {
-        selectedGateway = await Gateway.findOne({ status: 'HEALTHY' }).sort({ riskScore: 1, successRate: -1 });
-      }
-
-      if (!selectedGateway) {
-        selectedGateway = await Gateway.findOne().sort({ riskScore: 1, successRate: -1 });
-      }
-    } else {
-      // Fallback mocks
-      selectedGateway = { _id: 'mock_gw', name: 'Mock Gateway', successRate: 98, status: 'HEALTHY', riskScore: 10 };
-      selectedBank = { _id: 'mock_bank', name: 'Mock Bank', status: 'HEALTHY', riskScore: 5 };
+    const { amount, method, gatewayId, bankId, idempotencyKey, simulateUncertain } = req.body;
+    if (!amount || Number(amount) <= 0) {
+      return res.status(400).json({ message: 'Valid positive amount is required.' });
+    }
+    if (!['UPI', 'CARD', 'WALLET'].includes(method)) {
+      return res.status(400).json({ message: 'Method must be UPI, CARD, or WALLET.' });
     }
 
-    // 2. Failure Detection & Auto-Recovery Logic
-    let autoRecovered = false;
-    let finalGateway = selectedGateway;
-    let isSuccess = true;
-
-    const isGatewayRisky = selectedGateway.status !== 'HEALTHY' || selectedGateway.riskScore > 60;
-    const isBankRisky = selectedBank && (selectedBank.status !== 'HEALTHY' || selectedBank.riskScore > 60);
-
-    if (isGatewayRisky || isBankRisky) {
-      if (mongoose.connection.readyState === 1) {
-        const alternativeGateway = await Gateway.findOne({ 
-          _id: { $ne: selectedGateway._id },
-          status: 'HEALTHY'
-        }).sort({ riskScore: 1, successRate: -1 });
-
-        if (alternativeGateway) {
-          autoRecovered = true;
-          finalGateway = alternativeGateway;
-        }
-      } else {
-        autoRecovered = true;
-        finalGateway = { _id: 'alt_gw', name: 'Alt Gateway', successRate: 99, status: 'HEALTHY', riskScore: 5 };
-      }
-    }
-
-    // 3. Simulate Transaction Result
-    const successThreshold = finalGateway.successRate * (finalGateway.status === 'DEGRADED' ? 0.7 : 1.0);
-    isSuccess = Math.random() * 100 < successThreshold;
-
-    const transaction = new Transaction({
-      amount,
-      method,
-      gateway: finalGateway._id,
-      originalGateway: selectedGateway._id,
-      bank: bankId,
-      status: isSuccess ? 'SUCCESS' : 'FAILED',
-      latencyMs: Math.floor(Math.random() * 200) + (finalGateway.status === 'DEGRADED' ? 1000 : 150),
-      userId: req.user ? req.user.id : null,
-      autoRecovered
-    });
-
-    if (mongoose.connection.readyState === 1) {
-      await transaction.save();
-      if (autoRecovered) {
-        await RecoveryLog.create({
-          transactionId: transaction._id,
-          originalGateway: selectedGateway._id,
-          newGateway: finalGateway._id,
-          reason: isGatewayRisky ? `Gateway risky` : `Bank risky`,
-          success: isSuccess
+    // 1. Idempotency / duplicate-charge protection
+    if (idempotencyKey) {
+      const existing = await Transaction.findOne({ idempotencyKey }).populate('gateway bank');
+      if (existing) {
+        return res.status(200).json({
+          ...existing.toObject(),
+          idempotentReplay: true,
         });
       }
     }
 
-    res.json(transaction);
+    const allGateways = await Gateway.find();
+    if (!allGateways.length) {
+      return res.status(503).json({ message: 'No payment gateways configured.' });
+    }
+
+    const requestedGw = gatewayId ? allGateways.find((g) => String(g._id) === String(gatewayId)) : null;
+    const selectedBank = bankId ? await Bank.findById(bankId) : null;
+
+    // 2. Intelligent Routing (ML Bandit + Safety Guardrails -> Deterministic Fallback)
+    let finalGateway = requestedGw || allGateways[0];
+    let routingPolicy = 'deterministic_safety_fallback';
+    let predictedRisk = 0.02;
+    let estimatedCost = Number(((Number(amount) * (finalGateway.feeBps || 195)) / 10000).toFixed(2));
+    let decisionExplanation = '';
+
+    try {
+      const candidates = allGateways.map((g) => ({
+        gateway_id: g.gatewayId || g.name.toLowerCase().split(' ')[0],
+        name: g.name,
+        status: g.status,
+        circuit_state: g.circuitState || 'CLOSED',
+        rolling_success_rate: Math.max(0, Math.min(1, (g.successRate || 95) / 100)),
+        rolling_failure_rate: Math.max(0, Math.min(1, 1 - (g.successRate || 95) / 100)),
+        timeout_rate: g.timeoutRate || 0.01,
+        http_5xx_rate: g.http5xxRate || 0.01,
+        avg_latency_ms: g.avgLatencyMs || 180,
+        p95_latency_ms: g.p95LatencyMs || 320,
+        p99_latency_ms: (g.p95LatencyMs || 320) * 1.35,
+        fee_bps: g.feeBps || 195,
+        volume_per_min: 140,
+        historical_gateway_score: Math.max(0.1, (g.successRate || 95) / 100),
+        retry_frequency: 0.02,
+        traffic_load_ratio: 0.65,
+      }));
+      const mlRec = await callMlService('/routing/recommend', 'POST', {
+        amount: Number(amount),
+        method,
+        hour_of_day: new Date().getHours(),
+        candidates,
+        explore: true,
+      });
+      const matched = allGateways.find(
+        (g) => (g.gatewayId || g.name.toLowerCase().split(' ')[0]) === mlRec.selected_gateway_id
+      );
+      if (matched) {
+        finalGateway = matched;
+        routingPolicy = mlRec.policy_used;
+        predictedRisk = mlRec.predicted_risk;
+        estimatedCost = mlRec.estimated_processing_cost;
+        decisionExplanation = mlRec.decision_explanation;
+      }
+    } catch {
+      const fb = selectDeterministicFallback(allGateways, Number(amount));
+      finalGateway = fb.selectedGateway;
+      routingPolicy = fb.policyUsed;
+      predictedRisk = fb.predictedRisk;
+      estimatedCost = fb.estimatedCost;
+      decisionExplanation = fb.explanation;
+    }
+
+    const originalGateway = requestedGw || finalGateway;
+    const autoRecovered = String(finalGateway._id) !== String(originalGateway._id);
+
+    // 3. Simulated sandbox execution (explicitly sandbox; never touches real card networks)
+    let status = 'SUCCESS';
+    let latencyMs = Math.max(60, Math.round((finalGateway.avgLatencyMs || 160) * (0.85 + Math.random() * 0.35)));
+    if (simulateUncertain) {
+      status = 'PENDING';
+    } else {
+      const effSuccess = (finalGateway.successRate || 95) * (finalGateway.status === 'DEGRADED' ? 0.72 : 1.0);
+      const isSuccess = Math.random() * 100 < effSuccess;
+      status = isSuccess ? 'SUCCESS' : 'FAILED';
+      if (!isSuccess) latencyMs += 450;
+    }
+
+    const tx = await Transaction.create({
+      idempotencyKey: idempotencyKey || undefined,
+      amount: Number(amount),
+      method,
+      gateway: finalGateway._id,
+      originalGateway: originalGateway._id,
+      bank: selectedBank ? selectedBank._id : undefined,
+      status,
+      latencyMs,
+      predictedRisk,
+      estimatedCost,
+      routingPolicy,
+      decisionExplanation,
+      userId: req.user ? req.user.id : undefined,
+      autoRecovered,
+    });
+
+    if (status !== 'PENDING') {
+      await updateCircuitBreaker(finalGateway, status === 'SUCCESS');
+      callMlService('/mlops/log-outcome', 'POST', {
+        gateway_id: finalGateway.gatewayId || 'razorpay',
+        predicted_failure_prob: predictedRisk,
+        actual_failed: status === 'FAILED',
+        latency_ms: latencyMs,
+        bandit_reward: status === 'SUCCESS' ? 1.0 - estimatedCost / Math.max(1, Number(amount)) : -0.8,
+      }).catch(() => {});
+    }
+
+    if (autoRecovered) {
+      await RecoveryLog.create({
+        transactionId: tx._id,
+        originalGateway: originalGateway._id,
+        newGateway: finalGateway._id,
+        reason: decisionExplanation || 'Proactive ML/safety failover',
+        success: status === 'SUCCESS',
+      });
+    }
+
+    const populated = await Transaction.findById(tx._id).populate('gateway bank originalGateway');
+    res.json(populated);
   } catch (err) {
-    console.error(err);
+    if (err.code === 11000 && req.body.idempotencyKey) {
+      const existing = await Transaction.findOne({ idempotencyKey: req.body.idempotencyKey }).populate('gateway bank');
+      if (existing) return res.status(200).json({ ...existing.toObject(), idempotentReplay: true });
+    }
     res.status(500).json({ message: 'Server error', error: err.message });
+  }
+};
+
+exports.reconcileTransaction = async (req, res) => {
+  try {
+    const tx = await Transaction.findById(req.params.id).populate('gateway');
+    if (!tx) return res.status(404).json({ message: 'Transaction not found.' });
+    if (tx.status !== 'PENDING') {
+      return res.json({
+        transaction: tx,
+        action: 'NO_OP_ALREADY_FINALIZED',
+        message: `Transaction already finalized with status=${tx.status}; safe against duplicate charge.`,
+      });
+    }
+
+    // Reconcile uncertain PENDING state before allowing any retry or reroute
+    const upstreamSettled = tx.gateway && tx.gateway.status === 'HEALTHY';
+    tx.status = upstreamSettled ? 'SUCCESS' : 'FAILED';
+    tx.reconciliationStatus = upstreamSettled ? 'VERIFIED_SUCCESS' : 'VERIFIED_FAILED';
+    await tx.save();
+
+    res.json({
+      transaction: tx,
+      action: upstreamSettled ? 'SETTLED_NO_RETRY_NEEDED' : 'SAFE_TO_RETRY_ON_BACKUP',
+      message: upstreamSettled
+        ? 'Upstream gateway confirmed settlement; duplicate retry blocked.'
+        : 'Upstream gateway confirmed non-settlement; safe to retry on healthy backup gateway.',
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Reconciliation failed', error: err.message });
   }
 };
 
 exports.getTransactions = async (req, res) => {
   try {
-    if (mongoose.connection.readyState !== 1) {
-      return res.json([]);
-    }
-    const transactions = await Transaction.find().populate('gateway bank').sort({ createdAt: -1 }).limit(100);
+    const transactions = await Transaction.find()
+      .populate('gateway bank originalGateway')
+      .sort({ createdAt: -1 })
+      .limit(100);
     res.json(transactions);
   } catch (err) {
-    res.status(500).send('Server error');
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 };

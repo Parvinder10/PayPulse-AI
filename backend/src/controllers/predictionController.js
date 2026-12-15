@@ -1,52 +1,68 @@
 const Gateway = require('../models/Gateway');
 const Bank = require('../models/Bank');
 const Alert = require('../models/Alert');
+const { callMlService } = require('../services/mlClient');
 
 exports.runPredictions = async (req, res) => {
   try {
     const gateways = await Gateway.find();
-    
-    for (let gateway of gateways) {
-      let riskScoreChange = (100 - gateway.successRate) * 0.5 + (gateway.avgLatencyMs / 100);
-      gateway.riskScore = Math.min(100, Math.max(0, gateway.riskScore + riskScoreChange - 5)); 
-      
-      if (gateway.riskScore > 70 && gateway.status !== 'DEGRADED' && gateway.status !== 'DOWN') {
+    const results = [];
+
+    for (const gateway of gateways) {
+      let failProb = Math.max(0, Math.min(1, 1 - gateway.successRate / 100));
+      let explanation = 'Deterministic gateway risk estimate';
+
+      try {
+        const pred = await callMlService('/predict/failure', 'POST', {
+          gateway_id: gateway.gatewayId || 'razorpay',
+          amount: 1000,
+          volume_per_min: 140,
+          rolling_success_rate: gateway.successRate / 100,
+          rolling_failure_rate: 1 - gateway.successRate / 100,
+          timeout_rate: gateway.timeoutRate || 0.01,
+          http_5xx_rate: gateway.http5xxRate || 0.01,
+          avg_latency_ms: gateway.avgLatencyMs,
+          p95_latency_ms: gateway.p95LatencyMs || gateway.avgLatencyMs * 1.6,
+          p99_latency_ms: (gateway.p95LatencyMs || gateway.avgLatencyMs * 1.6) * 1.3,
+          hour_of_day: new Date().getHours(),
+          historical_gateway_score: gateway.successRate / 100,
+          retry_frequency: 0.02,
+          traffic_load_ratio: 0.65,
+        });
+        failProb = pred.failure_probability;
+        explanation = pred.explanation;
+      } catch {
+        // Safe deterministic fallback if ML service is offline
+      }
+
+      gateway.riskScore = Math.round(failProb * 100);
+      if (gateway.riskScore >= 60 && gateway.status !== 'DOWN') {
         gateway.status = 'DEGRADED';
         await Alert.create({
           type: 'PREDICTION',
-          message: `High risk of outage detected for ${gateway.name}`,
+          message: `ML risk (${gateway.riskScore}%) on ${gateway.name}: ${explanation}`,
           severity: 'HIGH',
           entityId: gateway._id,
-          entityModel: 'Gateway'
+          entityModel: 'Gateway',
         });
-      } else if (gateway.riskScore < 30) {
+      } else if (gateway.riskScore < 25 && gateway.circuitState === 'CLOSED') {
         gateway.status = 'HEALTHY';
       }
       await gateway.save();
+      results.push({ gateway: gateway.name, riskScore: gateway.riskScore, explanation });
     }
 
     const banks = await Bank.find();
-    for (let bank of banks) {
-      let riskScoreChange = (100 - bank.successRate) * 0.5 + (bank.avgLatencyMs / 100);
-      bank.riskScore = Math.min(100, Math.max(0, bank.riskScore + riskScoreChange - 5));
-      
-      if (bank.riskScore > 70 && bank.status !== 'DEGRADED' && bank.status !== 'DOWN') {
-        bank.status = 'DEGRADED';
-        await Alert.create({
-          type: 'PREDICTION',
-          message: `High risk of outage detected for ${bank.name}`,
-          severity: 'HIGH',
-          entityId: bank._id,
-          entityModel: 'Bank'
-        });
-      } else if (bank.riskScore < 30) {
-        bank.status = 'HEALTHY';
-      }
+    for (const bank of banks) {
+      const risk = Math.min(100, Math.max(0, Math.round((100 - bank.successRate) * 2.5 + bank.avgLatencyMs / 25)));
+      bank.riskScore = risk;
+      if (risk >= 60 && bank.status !== 'DOWN') bank.status = 'DEGRADED';
+      else if (risk < 25) bank.status = 'HEALTHY';
       await bank.save();
     }
 
-    res.json({ message: 'Predictions updated successfully' });
+    res.json({ message: 'Predictions updated successfully', results });
   } catch (err) {
-    res.status(500).send('Server error');
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 };

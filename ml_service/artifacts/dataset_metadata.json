@@ -1,0 +1,17 @@
+{
+  "dataset_source": "synthetic_payment_telemetry",
+  "rows": 3600,
+  "positive_failures": 264,
+  "positive_rate": 0.0733,
+  "sha256_16": "ce0b8408e79a0756",
+  "chronological_range": [
+    "2026-11-01T00:00:00+00:00",
+    "2026-11-02T20:59:15+00:00"
+  ],
+  "gateways": [
+    "razorpay",
+    "stripe",
+    "payu",
+    "cashfree"
+  ]
+}

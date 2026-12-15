@@ -3,8 +3,8 @@ const cors = require('cors');
 const morgan = require('morgan');
 const dotenv = require('dotenv');
 const connectDB = require('./config/db');
+const { stripSensitivePaymentFields, apiRateLimiter } = require('./middleware/security');
 
-// Route imports
 const authRoutes = require('./routes/auth');
 const transactionRoutes = require('./routes/transactions');
 const gatewayRoutes = require('./routes/gateways');
@@ -13,22 +13,24 @@ const healthRoutes = require('./routes/health');
 const predictionRoutes = require('./routes/predictions');
 const dashboardRoutes = require('./routes/dashboard');
 const simulationRoutes = require('./routes/simulation');
+const mlProxyRoutes = require('./routes/mlProxy');
 
 dotenv.config();
 
 const app = express();
 
-// Connect to Database
-connectDB();
+if (process.env.NODE_ENV !== 'test') {
+  connectDB().catch((err) => console.error('DB startup error:', err.message));
+}
 
-// Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+app.use(apiRateLimiter(300));
+app.use(stripSensitivePaymentFields);
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/gateways', gatewayRoutes);
@@ -37,12 +39,12 @@ app.use('/api/health', healthRoutes);
 app.use('/api/predictions', predictionRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/simulation', simulationRoutes);
+app.use('/api/ml', mlProxyRoutes);
 
 app.get('/', (req, res) => {
-  res.send('PayPulse AI API is running...');
+  res.json({ service: 'PayPulse AI Backend', status: 'ok' });
 });
 
-// Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ message: 'Something went wrong!', error: err.message });
